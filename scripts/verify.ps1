@@ -8,6 +8,8 @@ param(
     [string]$BaseRef = "",
     [string]$HeadRef = "HEAD",
     [string]$SpecPath = "",
+    [string]$TaskId = "",
+    [string]$CriticVerdictPath = "",
     [switch]$AllowPolicyChange,
     [switch]$CheckFreshness,
     [switch]$RequireDatabase,
@@ -106,7 +108,7 @@ function Invoke-Git([string[]]$GitArgs) {
 
 function Is-EvidenceExcluded([string]$RelPath) {
     $norm = $RelPath.Replace("\", "/").TrimStart("./")
-    return (Test-GlobMatch $norm ".agents/evidence/**") -or (Test-GlobMatch $norm ".agents/metrics/**")
+    return (Test-GlobMatch $norm ".agents/evidence/**") -or (Test-GlobMatch $norm ".agents/metrics/**") -or (Test-GlobMatch $norm ".agents/runs/**")
 }
 
 function Add-PathsFromNameStatus([string[]]$Lines, [System.Collections.Generic.HashSet[string]]$TargetSet) {
@@ -279,6 +281,41 @@ function Write-EvidenceAndExit([hashtable]$Evidence) {
     $mdPath = Join-Path $evidenceDir "latest.md"
 
     $Evidence | ConvertTo-Json -Depth 8 | Set-Content -Path $jsonPath -Encoding UTF8
+
+    # ENG-02B: Persist execution trace artifacts when -TaskId is provided
+    if (-not [string]::IsNullOrWhiteSpace($TaskId)) {
+        $runDir = Join-Path $RepoRoot (Join-Path ".agents\runs" $TaskId)
+        if (Test-Path $runDir) {
+            @{
+                declared_risk           = $Evidence.declared_risk
+                effective_risk          = $Evidence.effective_risk
+                change_detection_status = $Evidence.change_detection_status
+                changed_files           = @($Evidence.changed_files)
+                timestamp               = $Evidence.timestamp
+            } | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $runDir "03-risk.json") -Encoding UTF8
+            $Evidence | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $runDir "09-verification.json") -Encoding UTF8
+            $Evidence | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $runDir "11-evidence.json") -Encoding UTF8
+
+            $manifestPath = Join-Path $runDir "manifest.json"
+            if (Test-Path $manifestPath) {
+                $m = Get-Content -Path $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                $m.risk = $Evidence.effective_risk
+                $m.updated_at = $Evidence.timestamp
+                $steps = @($m.steps | Where-Object { $_.name -ne "verification" })
+                $steps += [PSCustomObject]@{
+                    name           = "verification"
+                    status         = $Evidence.status
+                    exit_code      = $EXIT_CODES[$Evidence.status]
+                    tests_executed = $Evidence.tests_executed
+                    artifact       = "09-verification.json"
+                    detail         = $Evidence.reason
+                    timestamp      = $Evidence.timestamp
+                }
+                $m.steps = $steps
+                $m | ConvertTo-Json -Depth 10 | Set-Content -Path $manifestPath -Encoding UTF8
+            }
+        }
+    }
 
     $lines = @(
         "# Verification Evidence Report",
@@ -569,20 +606,54 @@ foreach ($file in $changedFiles) {
 }
 $effectiveRisk = $RANK_RISK[$maxRank]
 
-# 7. Execution Budget Enforcement (V12)
+# 7. Stateful Execution Budget & Circuit Breaker Enforcement (ENG-03, V12, N13, N14)
+$budgetStatePath = if (-not [string]::IsNullOrWhiteSpace($TaskId)) { Join-Path $RepoRoot ".agents\runs\$TaskId\05-budget.json" } else { "" }
+$budgetState = $null
+$effectiveElapsed = $ElapsedMinutes
+$effectiveFixRounds = $FixRounds
+if (-not [string]::IsNullOrWhiteSpace($budgetStatePath) -and (Test-Path $budgetStatePath)) {
+    $budgetState = Get-Content -Path $budgetStatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($budgetState.PSObject.Properties["started_at"] -and -not [string]::IsNullOrWhiteSpace($budgetState.started_at)) {
+        $realElapsed = [Math]::Round(((Get-Date).ToUniversalTime() - [datetime]::Parse($budgetState.started_at).ToUniversalTime()).TotalMinutes, 2)
+        if ($realElapsed -gt $effectiveElapsed) { $effectiveElapsed = $realElapsed }
+    }
+    if ($budgetState.PSObject.Properties["fix_rounds"] -and [int]$budgetState.fix_rounds -gt $effectiveFixRounds) {
+        $effectiveFixRounds = [int]$budgetState.fix_rounds
+    }
+}
+
+$cbConfig = if ($budgetConfig.PSObject.Properties["circuit_breaker"]) { $budgetConfig.circuit_breaker } else { $null }
+if ($budgetState -and $cbConfig) {
+    if ([int]$budgetState.consecutive_same_error -ge [int]$cbConfig.same_error_max_repeats) {
+        $ev = New-BaseEvidence $effectiveRisk $baseSha $headSha $workspaceHash $specHash $changeDetectionStatus $changedFiles
+        $ev.elapsed_minutes = $effectiveElapsed; $ev.fix_rounds = $effectiveFixRounds
+        $ev.status = "BLOCKED"
+        $ev.reason = "Circuit breaker tripped: identical failure repeated $($budgetState.consecutive_same_error) consecutive times (limit=$($cbConfig.same_error_max_repeats))."
+        Write-EvidenceAndExit $ev
+    }
+    if ([int]$budgetState.no_progress_rounds -ge [int]$cbConfig.no_progress_max_rounds) {
+        $ev = New-BaseEvidence $effectiveRisk $baseSha $headSha $workspaceHash $specHash $changeDetectionStatus $changedFiles
+        $ev.elapsed_minutes = $effectiveElapsed; $ev.fix_rounds = $effectiveFixRounds
+        $ev.status = "BLOCKED"
+        $ev.reason = "Circuit breaker tripped: $($budgetState.no_progress_rounds) consecutive fix rounds with no progress (limit=$($cbConfig.no_progress_max_rounds))."
+        Write-EvidenceAndExit $ev
+    }
+}
+
 $budget = $budgetConfig.budgets.$effectiveRisk
 $budgetViolations = @()
-if ($ElapsedMinutes -gt $budget.max_minutes) {
-    $budgetViolations += "elapsed_minutes ($ElapsedMinutes > $($budget.max_minutes))"
+if ($effectiveElapsed -gt $budget.max_minutes) {
+    $budgetViolations += "elapsed_minutes ($effectiveElapsed > $($budget.max_minutes))"
 }
 if ($TokensUsed -ge 0 -and $TokensUsed -gt $budget.max_tokens) {
     $budgetViolations += "tokens_used ($TokensUsed > $($budget.max_tokens))"
 }
-if ($FixRounds -gt $budget.max_fix_rounds) {
-    $budgetViolations += "fix_rounds ($FixRounds > $($budget.max_fix_rounds))"
+if ($effectiveFixRounds -gt $budget.max_fix_rounds) {
+    $budgetViolations += "fix_rounds ($effectiveFixRounds > $($budget.max_fix_rounds))"
 }
 if ($budgetViolations.Count -gt 0) {
     $ev = New-BaseEvidence $effectiveRisk $baseSha $headSha $workspaceHash $specHash $changeDetectionStatus $changedFiles
+    $ev.elapsed_minutes = $effectiveElapsed; $ev.fix_rounds = $effectiveFixRounds
     $ev.status = "BUDGET_EXCEEDED"
     $ev.reason = "Execution budget exceeded for $($effectiveRisk): $($budgetViolations -join '; ')"
     Write-EvidenceAndExit $ev
@@ -851,6 +922,37 @@ try {
 }
 
 $ev.results = @($results)
+$ev.elapsed_minutes = $effectiveElapsed
+$ev.fix_rounds = $effectiveFixRounds
+
+# ENG-03: Persist stateful budget & circuit breaker progress when -TaskId is set
+if ($budgetState -and -not [string]::IsNullOrWhiteSpace($budgetStatePath)) {
+    $budgetState.attempts = [int]$budgetState.attempts + 1
+    if ($ev.checks_failed -gt 0) {
+        $budgetState.fix_rounds = [int]$budgetState.fix_rounds + 1
+        $errSig = (@($results | Where-Object { $_.status -eq "FAIL" } | ForEach-Object { "$($_.id):$($_.exit_code)" }) | Sort-Object) -join "|"
+        if ($errSig -eq $budgetState.last_error_signature -and -not [string]::IsNullOrWhiteSpace($errSig)) {
+            $budgetState.consecutive_same_error = [int]$budgetState.consecutive_same_error + 1
+        } else {
+            $budgetState.consecutive_same_error = 1
+            $budgetState.last_error_signature = $errSig
+        }
+        if ([int]$budgetState.last_checks_failed -ge 0 -and $ev.checks_failed -ge [int]$budgetState.last_checks_failed) {
+            $budgetState.no_progress_rounds = [int]$budgetState.no_progress_rounds + 1
+        } else {
+            $budgetState.no_progress_rounds = 0
+        }
+        $budgetState.last_checks_failed = $ev.checks_failed
+    } else {
+        $budgetState.consecutive_same_error = 0
+        $budgetState.no_progress_rounds = 0
+        $budgetState.last_error_signature = ""
+        $budgetState.last_checks_failed = 0
+    }
+    $budgetState.updated_at = (Get-Date).ToUniversalTime().ToString("o")
+    $budgetState | ConvertTo-Json -Depth 6 | Set-Content -Path $budgetStatePath -Encoding UTF8
+    $ev.fix_rounds = [int]$budgetState.fix_rounds
+}
 
 if ($blockedByEnv) {
     $ev.status = "BLOCKED"
@@ -866,6 +968,62 @@ if ($blockedByEnv) {
     $ev.status = "PASS"
     $ev.reason = "Clean workspace with no applicable changes detected (CLEAN_NO_CHANGES)."
 } else {
+    # ENG-02C: Enforce R3 Rollback Plan & Independent Critic Verdict gates (N16, N17)
+    if ($effectiveRisk -eq "R3" -and $changedFiles.Count -gt 0 -and -not $AllowPolicyChange) {
+        # Gate A: Rollback Plan in Spec (N17)
+        $specFullPath = if ([System.IO.Path]::IsPathRooted($resolvedSpecPath)) { $resolvedSpecPath } else { Join-Path $RepoRoot $resolvedSpecPath }
+        $hasValidRollback = $false
+        if (-not [string]::IsNullOrWhiteSpace($resolvedSpecPath) -and (Test-Path -LiteralPath $specFullPath)) {
+            $specContent = Get-Content -Path $specFullPath -Raw -Encoding UTF8
+            $mRb = [regex]::Match($specContent, "(?im)Rollback Plan[^:\r\n]*:\s*(.+)")
+            if ($mRb.Success) {
+                $rbText = $mRb.Groups[1].Value.Trim('*', ' ', "`t")
+                if (-not [string]::IsNullOrWhiteSpace($rbText) -and $rbText -notmatch "^(<.*>|TBD|TODO|N/A)$") {
+                    $hasValidRollback = $true
+                }
+            }
+        }
+        if (-not $hasValidRollback) {
+            $ev.status = "BLOCKED"
+            $ev.reason = "R3 gate failed (N17): Missing or placeholder Rollback Plan in spec '$resolvedSpecPath'."
+            Write-EvidenceAndExit $ev
+        }
+
+        # Gate B: Independent Critic APPROVE verdict bound to workspace_hash & spec_hash (N16)
+        $resolvedCriticPath = $CriticVerdictPath
+        if ([string]::IsNullOrWhiteSpace($resolvedCriticPath) -and -not [string]::IsNullOrWhiteSpace($TaskId)) {
+            $candCritic = Join-Path $RepoRoot ".agents\runs\$TaskId\10-critic.json"
+            if (Test-Path $candCritic) { $resolvedCriticPath = $candCritic }
+        }
+        if ([string]::IsNullOrWhiteSpace($resolvedCriticPath) -or -not (Test-Path -LiteralPath $resolvedCriticPath)) {
+            $ev.status = "BLOCKED"
+            $ev.reason = "R3 gate failed (N16): Missing Independent Critic verdict artifact (-CriticVerdictPath or .agents/runs/<TaskId>/10-critic.json)."
+            Write-EvidenceAndExit $ev
+        }
+        try {
+            $criticObj = Get-Content -Path $resolvedCriticPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch {
+            $ev.status = "BLOCKED"
+            $ev.reason = "R3 gate failed (N16): Invalid JSON in Critic verdict '$resolvedCriticPath'."
+            Write-EvidenceAndExit $ev
+        }
+        if ([string]::IsNullOrWhiteSpace($criticObj.reviewer_context) -or $criticObj.reviewer_context -match "^builder$") {
+            $ev.status = "BLOCKED"
+            $ev.reason = "R3 gate failed (N16): Critic verdict cannot be self-issued by builder."
+            Write-EvidenceAndExit $ev
+        }
+        if ($criticObj.verdict -ne "APPROVE") {
+            $ev.status = "BLOCKED"
+            $ev.reason = "R3 gate failed (N16): Independent Critic verdict is '$($criticObj.verdict)' (requires APPROVE)."
+            Write-EvidenceAndExit $ev
+        }
+        if ($criticObj.workspace_hash -ne $workspaceHash -or $criticObj.spec_hash -ne $specHash) {
+            $ev.status = "STALE"
+            $ev.reason = "R3 gate failed (N16): Independent Critic verdict is STALE (workspace_hash or spec_hash changed after review)."
+            Write-EvidenceAndExit $ev
+        }
+    }
+
     $ev.status = "PASS"
     $ev.reason = "All $($ev.checks_passed) applicable verification check(s) passed (tests_executed=$($ev.tests_executed), tests_skipped=$($ev.tests_skipped))."
 }
