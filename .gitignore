@@ -49,6 +49,7 @@ playwright-report/
 # Local agent/tooling state and personal artifacts
 .claude/
 **/.claude/
+.agents/evidence/
 docs/cv/
 
 # Logs

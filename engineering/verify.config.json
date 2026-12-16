@@ -1,0 +1,97 @@
+{
+  "version": "1.0",
+  "disabled": false,
+  "required_database_env": "EDUMATCH_STAGING_DB_URL",
+  "external_services_enabled": false,
+  "checks": [
+    {
+      "id": "frontend-typecheck",
+      "kind": "typecheck",
+      "required": true,
+      "min_risk": "R1",
+      "path_prefixes": ["frontend/"],
+      "workdir": "frontend",
+      "command": "npm run type-check"
+    },
+    {
+      "id": "frontend-lint",
+      "kind": "lint",
+      "required": true,
+      "min_risk": "R1",
+      "path_prefixes": ["frontend/"],
+      "workdir": "frontend",
+      "command": "npm run lint"
+    },
+    {
+      "id": "frontend-build",
+      "kind": "build",
+      "required": true,
+      "min_risk": "R1",
+      "path_prefixes": ["frontend/"],
+      "workdir": "frontend",
+      "command": "npm run build"
+    },
+    {
+      "id": "matching-service-compile",
+      "kind": "typecheck",
+      "required": true,
+      "min_risk": "R2",
+      "path_prefixes": ["matching-service/"],
+      "workdir": "matching-service",
+      "command": "python -m compileall -q app tests"
+    },
+    {
+      "id": "matching-service-pytest",
+      "kind": "unit",
+      "runner_type": "pytest",
+      "required": true,
+      "min_risk": "R2",
+      "path_prefixes": ["matching-service/"],
+      "workdir": "matching-service",
+      "test_glob": "tests/test_*.py",
+      "command": "pytest -q"
+    },
+    {
+      "id": "auth-service-maven-test",
+      "kind": "unit",
+      "runner_type": "maven_surefire",
+      "required": true,
+      "min_risk": "R2",
+      "path_prefixes": ["backend-java/auth-service/"],
+      "workdir": "backend-java/auth-service",
+      "test_glob": "src/test/**/*.java",
+      "command": ".\\mvnw.cmd test -B"
+    },
+    {
+      "id": "scholarship-service-maven-test",
+      "kind": "unit",
+      "runner_type": "maven_surefire",
+      "required": true,
+      "min_risk": "R2",
+      "path_prefixes": ["backend-java/scholarship-service/"],
+      "workdir": "backend-java/scholarship-service",
+      "test_glob": "src/test/**/*.java",
+      "command": ".\\mvnw.cmd test -B"
+    },
+    {
+      "id": "chat-service-maven-test",
+      "kind": "unit",
+      "runner_type": "maven_surefire",
+      "required": true,
+      "min_risk": "R2",
+      "path_prefixes": ["backend-java/chat-service/"],
+      "workdir": "backend-java/chat-service",
+      "test_glob": "src/test/**/*.java",
+      "command": ".\\mvnw.cmd test -B"
+    },
+    {
+      "id": "compose-config",
+      "kind": "config",
+      "required": true,
+      "min_risk": "R3",
+      "path_prefixes": ["docker-compose.yml", "nginx-gateway/"],
+      "workdir": ".",
+      "command": "docker compose config --quiet"
+    }
+  ]
+}

@@ -1,13 +1,43 @@
-export const API_GATEWAY_URL =
-  process.env.NEXT_PUBLIC_API_GATEWAY ||
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  'http://localhost:19080';
+const resolveGatewayUrl = (): string => {
+  const configured =
+    process.env.NEXT_PUBLIC_API_GATEWAY ||
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    'http://localhost:19080';
+
+  if (typeof window !== 'undefined') {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.hostname.endsWith('.local') && parsed.hostname !== window.location.hostname) {
+        return window.location.origin;
+      }
+    } catch {
+      return window.location.origin;
+    }
+  }
+
+  return configured;
+};
+
+const resolveSocketUrl = (apiRoot: string): string => {
+  const configured = process.env.NEXT_PUBLIC_SOCKET_URL;
+  if (configured && typeof window !== 'undefined') {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.hostname.endsWith('.local') && parsed.hostname !== window.location.hostname) {
+        return `${window.location.origin.replace(/^http/, 'ws')}/api/ws`;
+      }
+    } catch {
+      return `${window.location.origin.replace(/^http/, 'ws')}/api/ws`;
+    }
+  }
+  return configured || `${apiRoot.replace(/^http/, 'ws')}/api/ws`;
+};
+
+export const API_GATEWAY_URL = resolveGatewayUrl();
 
 export const API_ROOT = API_GATEWAY_URL.replace(/\/$/, '');
 export const API_PREFIX = `${API_ROOT}/api`;
-export const SOCKET_URL =
-  process.env.NEXT_PUBLIC_SOCKET_URL ||
-  `${API_ROOT.replace(/^http/, 'ws')}/api/ws`;
+export const SOCKET_URL = resolveSocketUrl(API_ROOT);
 
 const DEFAULT_API_TIMEOUT_MS = Number(process.env.NEXT_PUBLIC_API_TIMEOUT_MS || 10000);
 

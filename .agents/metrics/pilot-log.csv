@@ -1,0 +1,2 @@
+task_id,risk_level,first_pass_success,escaped_defects,regression_count,token_estimate,duration_min,false_positives,human_interventions,scope_violations,status,notes
+BUG-CLOUD-001,R3,true,0,0,unknown,6,0,0,0,PASS,Fixed auth-service 500 on malformed JSON/unsupported methods/media type + safe validation error fallback (29/29 Maven tests PASS)

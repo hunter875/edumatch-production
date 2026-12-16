@@ -360,8 +360,10 @@ export default function ContactPage() {
                   <p className="text-brand-blue-700 text-sm mb-4">
                     {t('contact.help.description')}
                   </p>
-                  <Button variant="outline" size="sm" className="border-brand-blue-300 text-brand-blue-700 hover:bg-brand-blue-100">
-                    {t('contact.help.button')}
+                  <Button asChild variant="outline" size="sm" className="border-blue-300 text-blue-700 hover:bg-blue-100">
+                    <a href="mailto:support@edumatch.com?subject=EduMatch%20Help%20Center">
+                      {t('contact.help.button')}
+                    </a>
                   </Button>
                 </CardContent>
               </Card>

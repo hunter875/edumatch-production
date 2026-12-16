@@ -174,7 +174,7 @@ export function Navbar() {
           </div>
 
           {/* CENTER: Navigation Links - Centered in the middle */}
-          <div className="hidden xl:flex absolute left-1/2 transform -translate-x-1/2">
+          <div className="hidden lg:flex absolute left-1/2 transform -translate-x-1/2">
             <div className="flex items-center space-x-0.5">
               {/* For authenticated users - show fewer items, prioritize key actions */}
               {isAuthenticated ? (
@@ -405,7 +405,7 @@ export function Navbar() {
           </div>
 
           {/* RIGHT: User Actions - Always at the far right */}
-          <div className="hidden xl:flex items-center space-x-2 flex-shrink-0">
+          <div className="hidden lg:flex items-center space-x-2 flex-shrink-0">
             {/* Language Selector */}
             <LanguageSelector />
             
@@ -536,7 +536,7 @@ export function Navbar() {
           </div>
 
           {/* Mobile menu button */}
-          <div className="xl:hidden flex items-center space-x-2">
+          <div className="lg:hidden flex items-center space-x-2">
             <LanguageSelector />
             {isAuthenticated && <NotificationDropdown />}
             <Button
@@ -555,7 +555,7 @@ export function Navbar() {
 
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
-          <div className="xl:hidden border-t border-gray-200">
+          <div className="lg:hidden border-t border-gray-200">
             <div className="px-2 pt-2 pb-3 space-y-1">
               {/* Common navigation */}
               {commonNavigation.map((item) => (
@@ -592,10 +592,10 @@ export function Navbar() {
               
               {!isAuthenticated && (
                 <Link
-                  href="/scholarships"
+                  href="/user/scholarships"
                   className={cn(
                     "block px-3 py-2 rounded-md text-base font-medium",
-                    isActive('/scholarships')
+                    isActive('/user/scholarships')
                       ? "bg-blue-50 text-blue-700"
                       : "text-gray-700 hover:bg-gray-50"
                   )}

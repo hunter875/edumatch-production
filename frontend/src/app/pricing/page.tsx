@@ -166,7 +166,7 @@ export default function PricingPage() {
               `}>
                 {plan.popular && (
                   <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
-                    <Badge className="bg-brand-blue-500 text-white">
+                    <Badge className="bg-blue-600 text-white shadow-sm">
                       <Star className="w-4 h-4 mr-1" />
                       {t('pricing.plan.premium.badge')}
                     </Badge>
@@ -214,10 +214,10 @@ export default function PricingPage() {
 
                     <Button 
                       asChild 
-                      className={`w-full mt-6 ${plan.popular ? 'bg-brand-blue-600 hover:bg-brand-blue-700' : ''}`}
+                      className={`w-full mt-6 ${plan.popular ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}`}
                       variant={plan.popular ? 'default' : 'outline'}
                     >
-                      <Link href={plan.name === 'Free' ? '/auth/register' : '/auth/register'}>
+                      <Link href={index === 2 ? '/contact' : '/auth/register'}>
                         {plan.cta}
                       </Link>
                     </Button>

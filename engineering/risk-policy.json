@@ -1,0 +1,31 @@
+{
+  "version": "1.0",
+  "default_min_risk": "R2",
+  "protected_paths": [
+    "engineering/**",
+    "scripts/verify.ps1",
+    "scripts/verify*",
+    ".github/workflows/**",
+    "docs/specs/**"
+  ],
+  "rules": [
+    { "pattern": "docs/**", "min_risk": "R0" },
+    { "pattern": "*.md", "min_risk": "R0" },
+    { "pattern": "frontend/src/components/**", "min_risk": "R1" },
+    { "pattern": "frontend/src/app/**/*.css", "min_risk": "R1" },
+    { "pattern": "frontend/src/**", "min_risk": "R2" },
+    { "pattern": "backend-java/scholarship-service/**", "min_risk": "R2" },
+    { "pattern": "backend-java/chat-service/**", "min_risk": "R2" },
+    { "pattern": "matching-service/**", "min_risk": "R2" },
+    { "pattern": "backend-java/auth-service/**", "min_risk": "R3" },
+    { "pattern": "**/payment/**", "min_risk": "R3" },
+    { "pattern": "db/**", "min_risk": "R3" },
+    { "pattern": "matching-service/migrations/**", "min_risk": "R3" },
+    { "pattern": "nginx-gateway/**", "min_risk": "R3" },
+    { "pattern": "docker-compose.yml", "min_risk": "R3" },
+    { "pattern": "infra/**", "min_risk": "R3" },
+    { "pattern": "engineering/**", "min_risk": "R3" },
+    { "pattern": "scripts/verify*", "min_risk": "R3" },
+    { "pattern": ".github/workflows/**", "min_risk": "R3" }
+  ]
+}
