@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "circuit_breaker": {
+    "same_error_max_repeats": 3,
+    "no_progress_max_rounds": 3,
+    "hard_stop_max_rounds": 5
+  },
+  "budgets": {
+    "R0": { "max_minutes": 5, "max_tokens": 10000, "max_fix_rounds": 2 },
+    "R1": { "max_minutes": 15, "max_tokens": 30000, "max_fix_rounds": 3 },
+    "R2": { "max_minutes": 45, "max_tokens": 100000, "max_fix_rounds": 5 },
+    "R3": { "max_minutes": 90, "max_tokens": 200000, "max_fix_rounds": 5 }
+  }
+}

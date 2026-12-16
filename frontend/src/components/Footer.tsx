@@ -68,7 +68,7 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/scholarships" className="text-gray-600 hover:text-blue-600 text-sm transition-all hover:translate-x-1 inline-block">
+                <Link href="/user/scholarships" className="text-gray-600 hover:text-blue-600 text-sm transition-all hover:translate-x-1 inline-block">
                   {t('footer.browseScholarships') || 'Duyệt học bổng'}
                 </Link>
               </li>
@@ -167,7 +167,7 @@ export function Footer() {
       <div className="w-full bg-gray-800 text-gray-300 py-6 px-8 lg:px-16 xl:px-24">
         <div className="flex justify-center items-center">
           <div className="text-sm text-center">
-            © {currentYear} EduMatch. {t('footer.allRights') || 'Tất cả quyền được bảo lưu'}
+            © {currentYear} EduMatch. {t('footer.allRights') === 'footer.allRights' ? 'Tất cả quyền được bảo lưu' : (t('footer.allRights') || 'Tất cả quyền được bảo lưu')}
           </div>
         </div>
       </div>
