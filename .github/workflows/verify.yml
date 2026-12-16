@@ -1,0 +1,46 @@
+name: Engineering Verification Gate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verification-self-tests:
+    name: Verification Engine Self-Tests (V01-V12, ENG-01, ENG-02/03)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run V01-V12 self-tests
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/tests/verify.selftest.ps1
+
+      - name: Run ENG-01 regression tests
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/tests/verify.eng01.selftest.ps1
+
+      - name: Run ENG-02 & ENG-03 harness tests
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/tests/verify.eng02.selftest.ps1

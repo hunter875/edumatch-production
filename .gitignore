@@ -50,6 +50,7 @@ playwright-report/
 .claude/
 **/.claude/
 .agents/evidence/
+.agents/runs/
 docs/cv/
 
 # Logs
